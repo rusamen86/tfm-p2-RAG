@@ -1,52 +1,105 @@
 /* Diseño de la app (app.py).
 
-   Estilo sobrio de web institucional: azul y ámbar, tipografía Open Sans, botones
-   de esquinas rectas, un recuadro de aviso y un pie azul. La paleta y la tipografía
-   toman como referencia las de la web de la DGT; el nombre y la cabecera son propios.
+   Aspecto de chatbot, al estilo de ChatGPT o Claude: barra lateral con la nueva
+   conversación, el modelo y el historial; una bienvenida centrada con tarjetas de
+   ejemplo; las preguntas en burbuja a la derecha y las respuestas limpias a la izquierda.
+   Se mantienen los colores de Talleres Meseta: azul y ámbar, con la tipografía Open Sans.
 
    Los colores generales y la tipografía están en .streamlit/config.toml.
-   Las clases que empiezan por "tm-" (Talleres Meseta) son las que usa app.py. */
+   Las clases que empiezan por "tm-" (Talleres Meseta) son las que escribe app.py.
+   Las que empiezan por "st-key-" las pone Streamlit en los bloques que tienen key="...". */
 
 :root {
     --azul: #0057A6;
+    --azul-claro: #E8F0F9;
     --ambar: #FFB200;
     --texto: #333333;
     --gris-texto: #666666;
-    --gris-linea: #CFCFCF;
+    --gris-linea: #DDDDDD;
+    --gris-fondo: #F2F2F2;
 }
 
-/* ----- Cabecera: nombre del taller en azul con una barra ámbar a la izquierda ----- */
-
-.tm-cabecera {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 14px;
-    padding-bottom: 14px;
-    margin-bottom: 22px;
-    border-bottom: 1px solid var(--gris-linea);
-}
+/* ----- Marca: nombre del taller en azul con una barra ámbar a la izquierda ----- */
 
 .tm-marca {
     color: var(--azul);
-    font-size: 1.4rem;
+    font-size: 1.15rem;
     font-weight: 700;
     line-height: 1.2;
-    padding-left: 12px;
-    border-left: 6px solid var(--ambar);
+    padding-left: 10px;
+    border-left: 5px solid var(--ambar);
 }
 
 .tm-lema {
     color: var(--gris-texto);
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     font-weight: 600;
 }
 
-/* ----- Título de la página, subtítulo y línea de datos en gris ----- */
+/* En la barra lateral, la marca y el lema van uno debajo del otro. */
+.tm-lateral-marca {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 4px;
+}
+
+.tm-lateral-marca .tm-lema {
+    padding-left: 15px;
+}
+
+/* Cabecera fina de la zona del chat: marca y modelo elegido. */
+.tm-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--gris-linea);
+}
+
+/* ----- Títulos de apartado de la barra lateral ("Modelo", "Preguntas ya hechas") ----- */
+
+.tm-apartado {
+    color: var(--gris-texto);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin: 10px 0 0 0;
+}
+
+/* ----- Aviso del pie de la barra lateral ----- */
+
+.tm-aviso {
+    color: var(--gris-texto);
+    font-size: 0.75rem;
+    line-height: 1.45;
+    padding-top: 12px;
+    border-top: 1px solid var(--gris-linea);
+}
+
+/* ----- Bienvenida centrada (con el chat vacío) ----- */
+
+.tm-bienvenida {
+    text-align: center;
+    padding: 9vh 0 18px 0;
+}
+
+.tm-bienvenida-icono {
+    display: inline-block;
+    width: 52px;
+    height: 52px;
+    line-height: 52px;
+    border-radius: 50%;
+    background: var(--ambar);
+    font-size: 1.6rem;
+    margin-bottom: 14px;
+}
 
 .tm-titulo {
     color: var(--texto);
-    font-size: 1.8rem;
+    font-size: 1.9rem;
     font-weight: 700;
     line-height: 1.25;
     margin: 0;
@@ -54,89 +107,35 @@
 }
 
 .tm-subtitulo {
-    color: var(--texto);
+    color: var(--gris-texto);
     font-size: 1rem;
-    font-weight: 600;
-    margin: 8px 0 0 0;
+    max-width: 520px;
+    margin: 10px auto 0 auto;
 }
 
 .tm-meta {
     color: var(--gris-texto);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    margin: 12px 0 0 0;
+    margin: 10px 0 0 0;
 }
 
-/* ----- Recuadro de aviso azul claro con una "i" ----- */
+/* ----- Aviso de que una respuesta viene del historial ----- */
 
-.tm-aviso {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    background: #D9EDF2;
-    color: #0C5460;
-    font-size: 0.85rem;
-    font-weight: 600;
-    line-height: 1.45;
-    padding: 12px 14px;
-}
-
-.tm-aviso-icono {
-    flex: 0 0 22px;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: #0C5460;
-    color: #FFFFFF;
-    font-family: Georgia, serif;
-    font-style: italic;
-    font-weight: 700;
-    line-height: 22px;
-    text-align: center;
-}
-
-/* ----- Títulos de apartado en azul ("Preguntas de ejemplo", "Modelo") ----- */
-
-.tm-apartado {
+.tm-historial {
+    display: inline-block;
+    background: var(--azul-claro);
     color: var(--azul);
-    font-size: 1rem;
-    font-weight: 600;
-    margin: 0;
-    padding-top: 14px;
-    border-top: 1px solid var(--gris-linea);
-}
-
-/* ----- Pie azul con el título en ámbar ----- */
-
-.tm-pie {
-    background: var(--azul);
-    color: #FFFFFF;
     font-size: 0.8rem;
-    line-height: 1.5;
-    padding: 14px 16px;
-}
-
-.tm-pie p {
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 12px;
     margin: 0;
 }
 
-.tm-pie .tm-pie-titulo {
-    color: var(--ambar);
-    font-weight: 600;
-    margin-bottom: 4px;
-}
+/* ----- Botones ----- */
 
-/* En pantallas estrechas (móvil) el pie se oculta: ocupaba casi un cuarto de la
-   pantalla y dejaba poco sitio para leer las respuestas. */
-@media (max-width: 640px) {
-    .tm-pie {
-        display: none;
-    }
-}
-
-/* ----- Piezas de Streamlit ----- */
-
-/* Botones: borde gris y texto azul en negrita; al pasar por encima, azul relleno. */
+/* Botones en general: borde gris y texto azul; al pasar por encima, azul relleno. */
 .stButton button {
     color: var(--azul);
     font-weight: 600;
@@ -154,13 +153,125 @@
     color: #FFFFFF;
 }
 
-/* Iconos del chat: azul para la persona y ámbar para el asistente. */
-[data-testid="stChatMessageAvatarUser"] {
-    background: var(--azul);
-    color: #FFFFFF;
+/* Tarjetas de ejemplo de la bienvenida: texto normal alineado a la izquierda y algo de alto. */
+.st-key-ejemplos .stButton button {
+    min-height: 84px;
+    justify-content: flex-start;
+    align-items: flex-start;
+    text-align: left;
+    padding: 12px 14px;
+    color: var(--texto);
 }
 
-[data-testid="stChatMessageAvatarAssistant"] {
-    background: var(--ambar);
+.st-key-ejemplos .stButton button p {
+    font-weight: 400;
+    font-size: 0.9rem;
+    white-space: normal;
+    text-overflow: clip;
+}
+
+.st-key-ejemplos .stButton button:hover {
+    background: var(--gris-fondo);
+    border-color: var(--azul);
     color: var(--texto);
+}
+
+/* Preguntas del historial en la barra lateral: como una lista de enlaces, sin borde,
+   en una sola línea y con puntos suspensivos si no caben. */
+.st-key-historial {
+    gap: 2px;
+}
+
+.st-key-historial .stButton button {
+    border: none;
+    background: transparent;
+    justify-content: flex-start;
+    min-height: 0;
+    padding: 6px 10px;
+    color: var(--texto);
+}
+
+/* Por dentro, el botón lleva varias cajas que centran el texto: se ensanchan y se alinean
+   a la izquierda para que las preguntas cortas no salgan centradas. */
+.st-key-historial .stButton button > div,
+.st-key-ejemplos .stButton button > div {
+    width: 100%;
+    justify-content: flex-start;
+}
+
+.st-key-historial .stButton button *,
+.st-key-ejemplos .stButton button * {
+    min-width: 0;
+    text-align: left;
+}
+
+.st-key-historial .stButton button div,
+.st-key-historial .stButton button span {
+    overflow: hidden;
+}
+
+.st-key-historial .stButton button p {
+    font-weight: 400;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.st-key-historial .stButton button:hover {
+    background: #E4E4E4;
+    color: var(--texto);
+}
+
+/* ----- Mensajes del chat ----- */
+
+/* Pregunta del usuario: burbuja gris a la derecha, sin icono, como en ChatGPT. */
+.stChatMessage:has([data-testid="stChatMessageAvatarUser"]) {
+    flex-direction: row-reverse;
+    background: transparent;
+}
+
+.stChatMessage:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageAvatarUser"] {
+    display: none;
+}
+
+.stChatMessage:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] {
+    flex: 0 1 auto;
+    max-width: 80%;
+    background: var(--gris-fondo);
+    border-radius: 18px;
+    padding: 10px 16px;
+}
+
+/* Respuesta del asistente: sin fondo, con el icono de la llave en un círculo ámbar.
+   Streamlit no le pone nombre a ese icono: es la primera caja del mensaje (aria-hidden). */
+.stChatMessage {
+    background: transparent;
+}
+
+.stChatMessage:not(:has([data-testid="stChatMessageAvatarUser"])) > div[aria-hidden="true"] {
+    background: var(--ambar);
+    border-radius: 50%;
+}
+
+/* ----- Pantallas estrechas (móvil) ----- */
+
+/* En el móvil las tarjetas salen una debajo de otra: se hacen más bajas y la
+   bienvenida ocupa menos, para que quepa todo sin tener que desplazar la página. */
+@media (max-width: 640px) {
+    .tm-bienvenida {
+        padding: 3vh 0 8px 0;
+    }
+
+    .tm-titulo {
+        font-size: 1.5rem;
+    }
+
+    .tm-subtitulo {
+        font-size: 0.9rem;
+    }
+
+    .st-key-ejemplos .stButton button {
+        min-height: 0;
+    }
 }

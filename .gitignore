@@ -18,3 +18,6 @@ chroma_db/
 
 # Instrucciones locales para Cursor
 AGENTS.md
+
+# Historial de preguntas de la app (lo escribe app.py; no se sube)
+historial.json
