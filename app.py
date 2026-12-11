@@ -3,9 +3,10 @@
 # Para ejecutarlo (desde la carpeta del proyecto, con el entorno activado):
 #     streamlit run app.py
 #
-# Usa la misma búsqueda con re-ranking, el mismo prompt y los mismos modelos
-# que el cuaderno 05. Necesita la base chroma_db que crea el cuaderno 02 y la
-# clave GROQ_API_KEY (en local, en el archivo .env; nunca escrita en el código).
+# Usa la misma búsqueda con re-ranking y los mismos modelos que el cuaderno 05. El prompt
+# es el del cuaderno 05 con una línea más, para detectar las preguntas fuera de tema.
+# Necesita la base chroma_db que crea el cuaderno 02 y la clave GROQ_API_KEY (en local,
+# en el archivo .env; nunca escrita en el código).
 #
 # Cómo funciona Streamlit: cada vez que el usuario toca algo en la página,
 # Streamlit vuelve a ejecutar este archivo entero, de arriba abajo. Por eso:
@@ -13,10 +14,16 @@
 #     que los guarda en memoria para no volver a cargarlos en cada ejecución.
 #   - La conversación se guarda en st.session_state, que es la "memoria"
 #     de la página entre una ejecución y la siguiente.
+#   - El historial de preguntas ya respondidas se guarda en un archivo,
+#     historial.json, para que dure aunque se cierre la página.
 
 import os
 import sys
 import time
+import json
+import difflib
+import unicodedata
+from datetime import datetime
 from dotenv import load_dotenv
 
 # Solo hace falta en la nube. Chroma necesita un sqlite moderno y algunos servidores Linux
@@ -50,6 +57,9 @@ ruta_chroma = os.path.join(carpeta, 'chroma_db')
 if not os.path.isdir(ruta_chroma):
     ruta_chroma = os.path.join(carpeta, 'chroma_db_nube')
 
+# Archivo donde se guarda el historial de preguntas. No se sube a GitHub (está en .gitignore).
+ruta_historial = os.path.join(carpeta, 'historial.json')
+
 # Nombre que se ve en la página -> nombre del modelo en Groq
 modelos = {'gpt-oss-120b': 'openai/gpt-oss-120b',
            'qwen3.8-27b': 'qwen/qwen3.8-27b'}
@@ -60,10 +70,22 @@ ejemplos = ['¿Cuánto dura la garantía de una reparación?',
             '¿Qué estaciones ITV hay en la provincia de Valladolid?',
             '¿Cómo sé si mi coche tiene una llamada a revisión?']
 
+# Preguntas fuera de tema: el prompt le pide al modelo que conteste solo con la palabra
+# FUERA_DE_TEMA cuando la pregunta no trata de vehículos, ITV, tráfico o el taller.
+# Si el modelo la devuelve, la app la cambia por este mensaje, que redirige al usuario.
+# Es una instrucción en el prompt, y no la nota del re-ranker, porque el re-ranker solo
+# sabe si un trozo responde a la pregunta: a una pregunta del tema que no está en los
+# documentos le pone una nota igual de baja que a una de fútbol, y no las distingue.
+marca_fuera_de_tema = 'FUERA_DE_TEMA'
+
+mensaje_fuera_de_tema = ('Este asistente solo responde dudas sobre ITV, normativa de tráfico y el taller. '
+                         'Prueba, por ejemplo, con «' + ejemplos[0] + '» o con «' + ejemplos[1] + '».')
+
 prompt_sistema = '''Eres el asistente de un taller de vehículos en España.
 Responde en español, de forma breve y clara, usando SOLO la información del contexto.
 Indica al final la fuente o fuentes que has usado (el nombre del archivo).
-Si el contexto no contiene la respuesta, di exactamente: No lo sé con la información disponible.'''
+Si la pregunta no tiene nada que ver con vehículos, la ITV, el tráfico o el taller, responde solo con la palabra FUERA_DE_TEMA, sin nada más.
+Si la pregunta sí trata de esos temas pero el contexto no contiene la respuesta, di exactamente: No lo sé con la información disponible.'''
 
 
 # ---------- Clave de Groq ----------
@@ -159,8 +181,10 @@ def generar(modelo, pregunta, trozos, fuentes):
     # Igual que en el cuaderno 05, pero sin la pausa de 15 segundos: en un chat
     # no se puede hacer esperar al usuario. Si Groq corta por el límite gratuito
     # (8.000 tokens por minuto y modelo), se avisa en vez de dar un error.
+    # Devuelve también si ha habido un error, para no guardar ese aviso en el historial.
     prompt = construir_prompt(pregunta, trozos, fuentes)
     inicio = time.time()
+    hubo_error = False
     try:
         respuesta = cliente.chat.completions.create(
             model=modelo,
@@ -168,8 +192,12 @@ def generar(modelo, pregunta, trozos, fuentes):
             messages=[{'role': 'system', 'content': prompt_sistema},
                       {'role': 'user', 'content': prompt}])
         texto = respuesta.choices[0].message.content
+        # Si el modelo dice que la pregunta no es del tema, se cambia por el mensaje que redirige.
+        if marca_fuera_de_tema in texto:
+            texto = mensaje_fuera_de_tema
     except Exception as error:
         # Se explica la causa según el tipo de error. Nunca se muestra la clave.
+        hubo_error = True
         tipo = type(error).__name__
         if tipo == 'AuthenticationError':
             texto = ('Groq no acepta la clave (AuthenticationError). Revisa que GROQ_API_KEY esté copiada '
@@ -183,16 +211,83 @@ def generar(modelo, pregunta, trozos, fuentes):
         else:
             texto = ('No he podido conectar con Groq (' + tipo + '). Vuelve a intentarlo dentro de un momento.')
     segundos = time.time() - inicio
-    return texto, segundos
+    return texto, segundos, hubo_error
+
+
+# ---------- Historial de preguntas ----------
+
+# Cada pregunta respondida se guarda en historial.json con su respuesta, sus fuentes,
+# los trozos usados, el modelo elegido y la fecha. Si llega otra vez la misma pregunta
+# (o casi la misma) con el mismo modelo, se devuelve la respuesta guardada y no se
+# llama al modelo. El archivo es una lista de diccionarios en formato JSON.
+
+# Lo parecidas que tienen que ser dos preguntas (de 0 a 1) para dar la guardada.
+# Se probó con varias parejas: escribir sin tildes, en minúsculas o con una errata da
+# 0,99 o 1; cambiar Valladolid por Palencia da 0,88, y "un turismo" por "una moto", 0,91.
+# Con 0,95 se acepta lo primero y no lo segundo. Es mejor que se escape alguna pregunta
+# casi igual (solo cuesta una llamada al modelo) que devolver la respuesta de otra.
+parecido_minimo = 0.95
+
+
+def cargar_historial():
+    if not os.path.exists(ruta_historial):
+        return []
+    with open(ruta_historial, encoding='utf-8') as archivo:
+        return json.load(archivo)
+
+
+def guardar_en_historial(entrada):
+    historial = cargar_historial()
+    historial.append(entrada)
+    # ensure_ascii=False para que las tildes se guarden tal cual y el archivo se pueda leer.
+    with open(ruta_historial, 'w', encoding='utf-8') as archivo:
+        json.dump(historial, archivo, ensure_ascii=False, indent=2)
+
+
+def normalizar(texto):
+    # Minúsculas, sin tildes y sin signos: así "¿Cuánto dura...?" y "cuanto dura" son iguales.
+    # unicodedata separa cada letra de su tilde (á pasa a ser a + ´) y luego solo se
+    # quedan las letras, los números y los espacios.
+    texto = unicodedata.normalize('NFD', texto.lower())
+    limpio = ''
+    for letra in texto:
+        if letra.isalnum() or letra == ' ':
+            limpio = limpio + letra
+    return ' '.join(limpio.split())
+
+
+def buscar_en_historial(pregunta, modo):
+    # Se recorre el historial de la pregunta más reciente a la más antigua.
+    # SequenceMatcher, de la librería estándar difflib, compara dos textos letra a letra
+    # y devuelve un número de 0 (nada que ver) a 1 (iguales).
+    historial = cargar_historial()
+    for entrada in reversed(historial):
+        if entrada['modo'] == modo:
+            parecido = difflib.SequenceMatcher(None, normalizar(pregunta), normalizar(entrada['pregunta'])).ratio()
+            if parecido >= parecido_minimo:
+                return entrada
+    return None
+
+
+def mensaje_desde_historial(entrada):
+    # Convierte una entrada guardada en un mensaje del chat, marcado con la fecha del historial.
+    return {'rol': 'assistant', 'respuestas': entrada['respuestas'], 'trozos': entrada['trozos'],
+            'fuentes': entrada['fuentes'], 'fuera_de_tema': entrada['fuera_de_tema'],
+            'del_historial': entrada['fecha']}
 
 
 # ---------- Cómo se pinta un mensaje del chat ----------
 
 def mostrar_mensaje(mensaje):
-    with st.chat_message(mensaje['rol']):
-        if mensaje['rol'] == 'user':
+    if mensaje['rol'] == 'user':
+        with st.chat_message('user'):
             st.markdown(mensaje['texto'])
-        else:
+    else:
+        with st.chat_message('assistant', avatar='🔧'):
+            # Si la respuesta viene del historial, se avisa antes de enseñarla.
+            if mensaje['del_historial'] != '':
+                st.html('<p class="tm-historial">Respuesta guardada en el historial el '
+                        + mensaje['del_historial'] + '. No se ha vuelto a llamar al modelo.</p>')
             # Una columna por respuesta: una sola, o dos si se comparan los modelos.
             # En una pantalla estrecha (móvil) Streamlit pone las columnas una debajo de otra.
             columnas = st.columns(len(mensaje['respuestas']))
@@ -201,70 +296,120 @@ def mostrar_mensaje(mensaje):
                 with columnas[i]:
                     st.caption(respuesta['modelo'] + ' · ' + str(round(respuesta['segundos'], 1)) + ' s')
                     st.markdown(respuesta['texto'])
-            with st.expander('Fuentes y fragmentos usados (' + str(len(mensaje['trozos'])) + ')'):
-                for i in range(len(mensaje['trozos'])):
-                    st.markdown('**[' + str(i + 1) + '] ' + mensaje['fuentes'][i] + '**')
-                    st.code(mensaje['trozos'][i], language=None, wrap_lines=True)
+            # Si la pregunta era de otro tema, las fuentes no pintan nada y no se enseñan.
+            if not mensaje['fuera_de_tema']:
+                with st.expander('Fuentes y fragmentos usados (' + str(len(mensaje['trozos'])) + ')'):
+                    for i in range(len(mensaje['trozos'])):
+                        st.markdown('**[' + str(i + 1) + '] ' + mensaje['fuentes'][i] + '**')
+                        st.code(mensaje['trozos'][i], language=None, wrap_lines=True)
 
 
 # ---------- Página ----------
 
 # El diseño: los colores generales y la tipografía están en .streamlit/config.toml y el
-# resto (cabecera, aviso, apartados y pie) en estilo.css, que se carga aquí. st.html sirve
-# para escribir un trozo de HTML en la página; las clases "tm-..." son las que define estilo.css.
+# resto (barra lateral, bienvenida, burbujas del chat) en estilo.css, que se carga aquí.
+# st.html sirve para escribir un trozo de HTML en la página; las clases "tm-..." son las
+# que define estilo.css. Algunos bloques llevan key="...": Streamlit les pone la clase
+# "st-key-..." y así estilo.css puede darles un aspecto propio.
 with open(os.path.join(carpeta, 'estilo.css'), encoding='utf-8') as archivo:
     st.html('<style>' + archivo.read() + '</style>')
-
-st.html('''
-<div class="tm-cabecera">
-    <span class="tm-marca">Talleres Meseta</span>
-    <span class="tm-lema">Asistente de documentación</span>
-</div>
-<h1 class="tm-titulo">Pregunta a la documentación del taller</h1>
-<p class="tm-subtitulo">Respuestas basadas en la normativa oficial y en las preguntas frecuentes del taller, siempre con su fuente.</p>
-<p class="tm-meta">Cada pregunta se responde por separado: no recuerda las anteriores</p>
-''')
-
-st.html('''
-<div class="tm-aviso">
-    <span class="tm-aviso-icono">i</span>
-    <span>Talleres Meseta es un taller ficticio creado para un Trabajo Fin de Máster. Las respuestas las redacta un modelo de lenguaje: comprueba siempre la fuente.</span>
-</div>
-''')
 
 # La conversación se guarda en session_state para que no se pierda en cada ejecución.
 if 'mensajes' not in st.session_state:
     st.session_state.mensajes = []
 
-# Orden en la página: primero la conversación y debajo los controles, pegados a la caja
-# de escribir, para que en el móvil no haya que subir hasta arriba para cambiar de modelo.
-# st.container reserva ya el hueco de la conversación; se rellena más abajo, con "with zona_chat".
-zona_chat = st.container()
+# Barra lateral, como en ChatGPT o Claude: nueva conversación, modelo e historial.
+# En el móvil Streamlit la esconde y se abre con el botón de arriba a la izquierda.
+entrada_elegida = None
 
-st.html('<p class="tm-apartado">Modelo</p>')
-modo = st.radio('Modelo', list(modelos.keys()) + [opcion_comparar], horizontal=True, label_visibility='collapsed')
-pregunta = st.chat_input('Escribe tu pregunta')
+with st.sidebar:
+    st.html('''
+    <div class="tm-lateral-marca">
+        <span class="tm-marca">Talleres Meseta</span>
+        <span class="tm-lema">Asistente de documentación</span>
+    </div>
+    ''')
 
-with zona_chat:
-    for mensaje in st.session_state.mensajes:
-        mostrar_mensaje(mensaje)
+    if st.button('＋  Nueva conversación', key='nueva', width='stretch'):
+        st.session_state.mensajes = []
+        st.rerun()
 
-    # Con el chat vacío se ofrecen unas preguntas de ejemplo. Van dentro de otro hueco
-    # (st.empty) para poder quitarlas de la página en cuanto se hace la primera pregunta.
-    zona_ejemplos = st.empty()
-    if len(st.session_state.mensajes) == 0:
-        with zona_ejemplos.container():
-            st.html('<p class="tm-apartado">Preguntas de ejemplo</p>')
-            for ejemplo in ejemplos:
-                if st.button(ejemplo):
-                    pregunta = ejemplo
+    st.html('<p class="tm-apartado">Modelo</p>')
+    modo = st.radio('Modelo', list(modelos.keys()) + [opcion_comparar], label_visibility='collapsed')
 
-    if pregunta:
-        zona_ejemplos.empty()
-        mensaje_usuario = {'rol': 'user', 'texto': pregunta}
-        st.session_state.mensajes.append(mensaje_usuario)
-        mostrar_mensaje(mensaje_usuario)
+    # Las preguntas del historial, de la más reciente a la más antigua (como mucho 20).
+    # Al pulsar una se enseña su respuesta guardada, sin llamar al modelo.
+    st.html('<p class="tm-apartado">Preguntas ya hechas</p>')
+    historial = cargar_historial()
+    if len(historial) == 0:
+        st.caption('Aquí aparecerán las preguntas que se vayan haciendo.')
+    recientes = list(reversed(historial))[:20]
+    with st.container(key='historial'):
+        for i in range(len(recientes)):
+            if st.button(recientes[i]['pregunta'], key='historial_' + str(i), width='stretch'):
+                entrada_elegida = recientes[i]
 
+    st.html('''
+    <div class="tm-aviso">
+        Talleres Meseta es un taller ficticio creado para un Trabajo Fin de Máster. Las respuestas
+        las redacta un modelo de lenguaje a partir de documentos del BOE, la DGT, el Ministerio de
+        Industria y las preguntas frecuentes del taller: comprueba siempre la fuente.
+    </div>
+    ''')
+
+# Cabecera fina, para que en el móvil (con la barra lateral escondida) se vea dónde se está.
+st.html('<div class="tm-cabecera"><span class="tm-marca">Talleres Meseta</span>'
+        '<span class="tm-lema">' + modo + '</span></div>')
+
+pregunta = st.chat_input('Pregunta sobre ITV, normativa de tráfico o el taller')
+
+for mensaje in st.session_state.mensajes:
+    mostrar_mensaje(mensaje)
+
+# Con el chat vacío se enseña una bienvenida con preguntas de ejemplo en forma de tarjeta.
+# Va dentro de un hueco (st.empty) para poder quitarla en cuanto se hace la primera pregunta.
+zona_bienvenida = st.empty()
+if len(st.session_state.mensajes) == 0:
+    with zona_bienvenida.container():
+        st.html('''
+        <div class="tm-bienvenida">
+            <div class="tm-bienvenida-icono">🔧</div>
+            <h1 class="tm-titulo">¿En qué te puedo ayudar?</h1>
+            <p class="tm-subtitulo">Pregunta por la ITV, las llamadas a revisión, la normativa de talleres
+            o los servicios del taller. Cada respuesta dice de qué documento sale.</p>
+            <p class="tm-meta">Cada pregunta se responde por separado: no recuerda las anteriores</p>
+        </div>
+        ''')
+        with st.container(key='ejemplos'):
+            columnas = st.columns(len(ejemplos))
+            for i in range(len(ejemplos)):
+                with columnas[i]:
+                    if st.button(ejemplos[i], key='ejemplo_' + str(i), width='stretch'):
+                        pregunta = ejemplos[i]
+
+# Caso 1: se ha pulsado una pregunta del historial en la barra lateral.
+if entrada_elegida is not None:
+    zona_bienvenida.empty()
+    mensaje_usuario = {'rol': 'user', 'texto': entrada_elegida['pregunta']}
+    mensaje_asistente = mensaje_desde_historial(entrada_elegida)
+    st.session_state.mensajes.append(mensaje_usuario)
+    st.session_state.mensajes.append(mensaje_asistente)
+    mostrar_mensaje(mensaje_usuario)
+    mostrar_mensaje(mensaje_asistente)
+
+# Caso 2: se ha escrito una pregunta (o se ha pulsado un ejemplo).
+elif pregunta:
+    zona_bienvenida.empty()
+    mensaje_usuario = {'rol': 'user', 'texto': pregunta}
+    st.session_state.mensajes.append(mensaje_usuario)
+    mostrar_mensaje(mensaje_usuario)
+
+    # Antes de buscar nada, se mira si esta pregunta ya está en el historial.
+    guardada = buscar_en_historial(pregunta, modo)
+
+    if guardada is not None:
+        mensaje_asistente = mensaje_desde_historial(guardada)
+    else:
         # La búsqueda se hace una sola vez: si se comparan los dos modelos, reciben los mismos trozos.
         with st.spinner('Buscando en los documentos...'):
             trozos, fuentes = buscar_reranking(pregunta)
@@ -275,25 +420,30 @@ with zona_chat:
             nombres = [modo]
 
         respuestas = []
+        algun_error = False
+        fuera_de_tema = True
         for nombre in nombres:
             with st.spinner('Respondiendo con ' + nombre + '...'):
-                texto, segundos = generar(modelos[nombre], pregunta, trozos, fuentes)
+                texto, segundos, hubo_error = generar(modelos[nombre], pregunta, trozos, fuentes)
             respuestas.append({'modelo': nombre, 'texto': texto, 'segundos': segundos})
+            if hubo_error:
+                algun_error = True
+            # Solo se considera fuera de tema si todos los modelos lo han dicho.
+            if texto != mensaje_fuera_de_tema:
+                fuera_de_tema = False
 
-        mensaje_asistente = {'rol': 'assistant', 'respuestas': respuestas, 'trozos': trozos, 'fuentes': fuentes}
-        st.session_state.mensajes.append(mensaje_asistente)
-        mostrar_mensaje(mensaje_asistente)
+        mensaje_asistente = {'rol': 'assistant', 'respuestas': respuestas, 'trozos': trozos,
+                             'fuentes': fuentes, 'fuera_de_tema': fuera_de_tema, 'del_historial': ''}
 
-# El botón de borrar se dibuja al final, debajo del selector de modelo.
-if len(st.session_state.mensajes) > 0:
-    if st.button('Borrar conversación'):
-        st.session_state.mensajes = []
+        # Se guarda en el historial, salvo que Groq haya dado un error: ese aviso no es una respuesta.
+        if not algun_error:
+            guardar_en_historial({'fecha': datetime.now().strftime('%d/%m/%Y %H:%M'),
+                                  'pregunta': pregunta, 'modo': modo, 'respuestas': respuestas,
+                                  'fuentes': fuentes, 'trozos': trozos, 'fuera_de_tema': fuera_de_tema})
+
+    st.session_state.mensajes.append(mensaje_asistente)
+    mostrar_mensaje(mensaje_asistente)
+
+    # Si era una pregunta nueva, se vuelve a pintar la página para que aparezca en la barra lateral.
+    if guardada is None and not algun_error:
         st.rerun()
-
-# Pie de página. En pantallas estrechas (móvil) estilo.css lo oculta para dejar sitio al chat.
-st.html('''
-<div class="tm-pie">
-    <p class="tm-pie-titulo">Sobre este asistente</p>
-    <p>Proyecto de fin de máster. Documentos consultados: BOE, DGT, Ministerio de Industria y las preguntas frecuentes del taller.</p>
-</div>
-''')

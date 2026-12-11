@@ -2,6 +2,37 @@
 
 Un asistente que responde preguntas sobre la documentación de un taller de coches en España: normativa de talleres, ITV, llamadas a revisión, estaciones ITV y las preguntas frecuentes del propio taller. Busca la respuesta en documentos de cinco formatos distintos y dice siempre de cuál la ha sacado. Se puede usar desde los cuadernos o desde una página web: [tfm-p2-rag.streamlit.app](https://tfm-p2-rag.streamlit.app/).
 
+## Índice
+
+- [Qué puede hacer por un taller](#qué-puede-hacer-por-un-taller)
+- [Por qué este proyecto](#por-qué-este-proyecto)
+- [Los documentos](#los-documentos)
+- [Cómo funciona](#cómo-funciona)
+- [Lo que más me costó](#lo-que-más-me-costó)
+- [Lo que fui probando](#lo-que-fui-probando)
+  - [El asistente básico](#el-asistente-básico)
+  - [El re-ranking](#el-re-ranking)
+  - [Otro modelo](#otro-modelo)
+  - [Quién califica](#quién-califica)
+- [La app](#la-app)
+  - [Preguntas fuera de tema](#preguntas-fuera-de-tema)
+  - [Historial de preguntas](#historial-de-preguntas)
+- [Tropiezos por el camino](#tropiezos-por-el-camino)
+- [Lo que no hace bien](#lo-que-no-hace-bien)
+- [Cómo ejecutarlo](#cómo-ejecutarlo)
+- [Cómo he usado la IA](#cómo-he-usado-la-ia)
+- [Si siguiera con ello](#si-siguiera-con-ello)
+
+## Qué puede hacer por un taller
+
+En un taller las dudas sobre normativa salen a diario. Un cliente quiere saber cuánto dura la garantía de la reparación, si le tienen que dar el presupuesto por escrito o cuándo le toca pasar la ITV, y la respuesta está en un real decreto que nadie tiene a mano. Este asistente está pensado para eso: que quien atiende el mostrador, o quien está en el foso, pregunte con sus propias palabras y tenga la respuesta en unos segundos, sin ponerse a buscar entre los PDF del BOE. También le sirve a un conductor que quiera resolver una duda sobre su coche antes de llamar al taller.
+
+Se usa como cualquier chat. Se entra en [tfm-p2-rag.streamlit.app](https://tfm-p2-rag.streamlit.app/), se escribe la pregunta y contesta en pocas líneas, diciendo de qué documento ha sacado la información. Debajo de cada respuesta se pueden abrir los fragmentos exactos que ha leído, así que siempre se puede comprobar. Las preguntas que ya se han hecho quedan guardadas en un lateral, y si alguien repite una, la respuesta sale al momento. Funciona igual desde el móvil.
+
+Lo que más valoro es que está hecho para no inventarse las cosas: solo responde con lo que hay en los documentos. Si la respuesta no está, lo reconoce, y si le preguntas algo que no tiene que ver con el taller, te lo dice y te propone por dónde ir. En la evaluación, con diez preguntas cuya respuesta comprobé contra los documentos, acertó nueve. No es infalible, y por eso enseña siempre la fuente, pero como primera consulta rápida antes de ir al texto oficial ahorra tiempo.
+
+Hoy trabaja con normativa pública del BOE, la DGT y el Ministerio de Industria, y con las preguntas frecuentes de un taller inventado. La misma idea vale para la documentación propia de cualquier taller, como sus tarifas, sus procedimientos o sus manuales: basta con cambiar los documentos y volver a crear la base de búsqueda.
+
 ## Por qué este proyecto
 
 Trabajo en un taller de coches y me gusta la mecánica. La idea que me rondaba era reunir la información técnica del taller en un sitio al que cualquier mecánico pudiera preguntar: una guía rápida y ágil, tenga la experiencia que tenga quien la consulta.
@@ -124,6 +155,34 @@ Deja elegir el modelo. Debajo de cada respuesta enseña los fragmentos que se ha
 
 Elegí Streamlit frente a Gradio porque se despliega gratis desde el propio repositorio de GitHub y porque es la herramienta habitual para paneles de datos, así que me sirve para más cosas.
 
+Después de la segunda tutoría le cambié el aspecto para que se pareciera más a un chatbot como ChatGPT o Claude. Ahora tiene una barra lateral con el botón de nueva conversación, el modelo y las preguntas ya hechas; al entrar recibe con una pantalla de bienvenida y tres preguntas de ejemplo en forma de tarjeta, y las preguntas salen en burbuja a la derecha y las respuestas a la izquierda. Mantuve los colores azul y ámbar del taller. En el móvil la barra lateral se esconde detrás de un botón para dejar sitio al chat.
+
+En esa misma tutoría, mi tutor me propuso dos mejoras: que la app reconociera las preguntas que no son del tema y que guardara un historial de las preguntas ya respondidas.
+
+### Preguntas fuera de tema
+
+Antes, si alguien preguntaba quién ganó el Mundial de 2010, la app contestaba que no lo sabía con la información disponible. Es correcto, pero no ayuda: parece que el asistente ha fallado, cuando en realidad la pregunta no era para él. Ahora contesta que solo responde dudas sobre ITV, normativa de tráfico y el taller, y propone dos preguntas de ejemplo. Una pregunta del tema que no está en los documentos, como qué aceite lleva un Ford Focus, sigue recibiendo el "No lo sé".
+
+Lo primero que miré fue la nota del re-ranker, porque ya la tenía calculada. No sirve. El cross-encoder sabe si un trozo responde a la pregunta, pero no si la pregunta es del tema. A las preguntas que sí están en los documentos les pone notas positivas, de 1,7 a 9,9. Pero a las del tema que no están les pone entre −5,7 y −2,0, y a las de fuera de tema, entre −6,8 y −2,4: las dos se mezclan y no hay un corte que las separe.
+
+Así que lo resolví con una línea más en el prompt: si la pregunta no tiene nada que ver con vehículos, la ITV, el tráfico o el taller, el modelo debe contestar solo con la palabra FUERA_DE_TEMA. Cuando la app la recibe, la cambia por el mensaje que redirige al usuario. Lo probé con quince preguntas, cinco de cada tipo, y los dos modelos:
+
+| Tipo de pregunta | Ejemplos | gpt-oss-120b | qwen3.8-27b |
+|---|---|---|---|
+| Del tema y en los documentos | garantía de una reparación, ITV de un turismo, estaciones de Valladolid | responde las 5 | responde las 5 |
+| Del tema pero no en los documentos | aceite de un Ford Focus, velocidad máxima en autopista, correa de distribución | "No lo sé" en las 5 | "No lo sé" en las 5 |
+| Fuera de tema | Mundial de 2010, receta de tortilla, el tiempo de mañana en Valladolid | redirige las 5 | redirige las 5 |
+
+Acertaron las treinta. Me gustó que el tiempo de mañana en Valladolid lo detectaran como fuera de tema aunque nombre una ciudad que aparece en los documentos.
+
+### Historial de preguntas
+
+Cada pregunta que se responde se guarda en un archivo, historial.json, con la respuesta, las fuentes, los fragmentos usados, el modelo elegido y la fecha. Si llega otra vez la misma pregunta, o casi la misma, con el mismo modelo, la app devuelve la respuesta guardada sin llamar al modelo y lo avisa con una etiqueta: "Respuesta guardada en el historial el...". Ahorra tiempo y cuota de Groq. Las preguntas guardadas aparecen en la barra lateral, y al pulsar una se ve su respuesta. Los avisos de error de Groq no se guardan, porque no son respuestas.
+
+Lo delicado era decidir cuándo dos preguntas son "casi iguales". Primero probé con los embeddings de e5, pero dan una similitud muy alta a preguntas que piden cosas distintas: las estaciones ITV de Valladolid y las de Palencia sacan 0,93, casi lo mismo que la misma pregunta escrita sin tildes. Habría devuelto la respuesta de otra provincia. Al final comparo el texto: paso las dos preguntas a minúsculas, les quito las tildes y los signos, y las comparo letra a letra con SequenceMatcher, de la librería estándar difflib, que da un número de 0 a 1. Escribir sin tildes o con una errata da 0,99 o 1; cambiar Valladolid por Palencia da 0,88, y "un turismo" por "una moto", 0,91. Puse el corte en 0,95. Prefiero que alguna pregunta casi igual se escape, que solo cuesta una llamada al modelo, a dar la respuesta de otra.
+
+El archivo no se sube a GitHub (está en el .gitignore).
+
 Está desplegada en Streamlit Community Cloud desde la rama main, en [tfm-p2-rag.streamlit.app](https://tfm-p2-rag.streamlit.app/). Si lleva un rato sin visitas aparece dormida: hay que pulsar el botón que sale y esperar un par de minutos. La clave de Groq no está en el repositorio: va en los secrets del servicio. Como la base vectorial no se sube a GitHub, la app desplegada usa una copia guardada en chroma_db_nube.
 
 ## Tropiezos por el camino
@@ -149,6 +208,10 @@ El modelo no contesta exactamente igual cada vez, aunque la temperatura sea baja
 Los jueces son modelos y se equivocan, como se vio en el cuaderno 04. Por eso los cuadernos enseñan todas las respuestas, para poder revisarlas a mano.
 
 La app desplegada es pública y gasta la cuota gratuita de mi clave de Groq, y se duerme cuando lleva horas sin visitas. Su base vectorial es una copia hecha a mano: si se vuelve a ejecutar el cuaderno 02, hay que rehacerla.
+
+El historial no dura en la app desplegada. Streamlit Community Cloud borra los archivos que escribe la app cada vez que se reinicia o se duerme, así que historial.json se pierde y vuelve a empezar vacío. En local sí se conserva. Además, el historial es uno solo para todos los que usan la app: cualquiera ve en la barra lateral las preguntas que han hecho los demás. En un uso real, el historial iría a una base de datos, que no se borra al reiniciar y permitiría separarlo por usuario.
+
+La detección de preguntas fuera de tema depende de lo que decida el modelo. En las quince pruebas acertó siempre, pero una pregunta en el límite, como el precio de la gasolina, la puede clasificar de una forma o de otra.
 
 ## Cómo ejecutarlo
 
