@@ -2,38 +2,39 @@
 
 Un asistente que responde preguntas sobre la documentación de un taller de coches en España: normativa de talleres, ITV, llamadas a revisión, estaciones ITV y las preguntas frecuentes del propio taller. Busca la respuesta en documentos de cinco formatos distintos y dice siempre de cuál la ha sacado. Se puede usar desde los cuadernos o desde una página web: [tfm-p2-rag.streamlit.app](https://tfm-p2-rag.streamlit.app/).
 
+> La app se duerme cuando lleva un rato sin visitas. Si al entrar aparece un botón para despertarla, hay que pulsarlo y esperar un par de minutos a que arranque.
+
 ## Índice
 
-- [Qué puede hacer por un taller](#qué-puede-hacer-por-un-taller)
-- [Por qué este proyecto](#por-qué-este-proyecto)
+- [Posibles casos de uso](#posibles-casos-de-uso)
+- [Elección del proyecto](#elección-del-proyecto)
 - [Los documentos](#los-documentos)
 - [Cómo funciona](#cómo-funciona)
-- [Lo que más me costó](#lo-que-más-me-costó)
-- [Lo que fui probando](#lo-que-fui-probando)
+- [Cómo ejecutarlo](#cómo-ejecutarlo)
+- [Principales complicaciones](#principales-complicaciones)
+- [Evolución](#evolución)
   - [El asistente básico](#el-asistente-básico)
   - [El re-ranking](#el-re-ranking)
   - [Otro modelo](#otro-modelo)
   - [Quién califica](#quién-califica)
-- [La app](#la-app)
+- [La aplicación](#la-aplicación)
   - [Preguntas fuera de tema](#preguntas-fuera-de-tema)
   - [Historial de preguntas](#historial-de-preguntas)
-- [Tropiezos por el camino](#tropiezos-por-el-camino)
-- [Lo que no hace bien](#lo-que-no-hace-bien)
-- [Cómo ejecutarlo](#cómo-ejecutarlo)
+- [Limitaciones](#limitaciones)
 - [Cómo he usado la IA](#cómo-he-usado-la-ia)
-- [Si siguiera con ello](#si-siguiera-con-ello)
+- [Puntos de mejora y evolución](#puntos-de-mejora-y-evolución)
 
-## Qué puede hacer por un taller
+## Posibles casos de uso
 
-En un taller las dudas sobre normativa salen a diario. Un cliente quiere saber cuánto dura la garantía de la reparación, si le tienen que dar el presupuesto por escrito o cuándo le toca pasar la ITV, y la respuesta está en un real decreto que nadie tiene a mano. Este asistente está pensado para eso: que quien atiende el mostrador, o quien está en el foso, pregunte con sus propias palabras y tenga la respuesta en unos segundos, sin ponerse a buscar entre los PDF del BOE. También le sirve a un conductor que quiera resolver una duda sobre su coche antes de llamar al taller.
+Si tuviera que explicárselo a un amigo que tiene un taller, empezaría por algo que pasa todos los días: las dudas sobre normativa. Un cliente quiere saber cuánto dura la garantía de la reparación, si le tienen que dar el presupuesto por escrito o cuándo le toca pasar la ITV, y la respuesta está en un real decreto que nadie tiene a mano. Este asistente está pensado para eso: que quien atiende el mostrador, o quien está en el foso, pregunte con sus propias palabras y tenga la respuesta en unos segundos, sin ponerse a buscar entre los PDF del BOE. También le sirve a un conductor que quiera resolver una duda sobre su coche antes de llamar al taller.
 
 Se usa como cualquier chat. Se entra en [tfm-p2-rag.streamlit.app](https://tfm-p2-rag.streamlit.app/), se escribe la pregunta y contesta en pocas líneas, diciendo de qué documento ha sacado la información. Debajo de cada respuesta se pueden abrir los fragmentos exactos que ha leído, así que siempre se puede comprobar. Las preguntas que ya se han hecho quedan guardadas en un lateral, y si alguien repite una, la respuesta sale al momento. Funciona igual desde el móvil.
 
 Lo que más valoro es que está hecho para no inventarse las cosas: solo responde con lo que hay en los documentos. Si la respuesta no está, lo reconoce, y si le preguntas algo que no tiene que ver con el taller, te lo dice y te propone por dónde ir. En la evaluación, con diez preguntas cuya respuesta comprobé contra los documentos, acertó nueve. No es infalible, y por eso enseña siempre la fuente, pero como primera consulta rápida antes de ir al texto oficial ahorra tiempo.
 
-Hoy trabaja con normativa pública del BOE, la DGT y el Ministerio de Industria, y con las preguntas frecuentes de un taller inventado. La misma idea vale para la documentación propia de cualquier taller, como sus tarifas, sus procedimientos o sus manuales: basta con cambiar los documentos y volver a crear la base de búsqueda.
+A alguien que quisiera invertir en ello le diría que lo valioso no son estos documentos, sino la idea. Hoy trabaja con normativa pública del BOE, la DGT y el Ministerio de Industria y con las preguntas frecuentes de un taller inventado, y todo con herramientas gratuitas. La misma idea vale para la documentación propia de cualquier taller, como sus tarifas, sus procedimientos o sus manuales: basta con cambiar los documentos y volver a crear la base de búsqueda. Va en la línea del primer proyecto del máster, el [tasador de coches de ocasión](https://tasador-coches-ocasion.streamlit.app/): una herramienta sencilla, que se usa desde el navegador, para un problema concreto del mundo del coche.
 
-## Por qué este proyecto
+## Elección del proyecto
 
 Trabajo en un taller de coches y me gusta la mecánica. La idea que me rondaba era reunir la información técnica del taller en un sitio al que cualquier mecánico pudiera preguntar: una guía rápida y ágil, tenga la experiencia que tenga quien la consulta.
 
@@ -83,15 +84,69 @@ Cuando llega una pregunta, se convierte también en vector y Chroma devuelve los
 
 El modelo de lenguaje es gpt-oss-120b, servido por Groq con su plan gratuito, a temperatura 0,1 para que improvise poco.
 
-## Lo que más me costó
+## Cómo ejecutarlo
 
-Los embeddings. Me costó encontrar un modelo que sirviera y, sobre todo, entender cómo funcionan de verdad.
+Está probado con Python 3.14.
+
+```
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Hacen falta dos claves gratuitas. Se copia el archivo .env.example con el nombre .env y se pegan detrás del signo igual. El archivo .env no se sube a GitHub.
+
+- GROQ_API_KEY, de [console.groq.com](https://console.groq.com). La usan los cuadernos 03, 04 y 05 y la app.
+- GEMINI_API_KEY, de [aistudio.google.com](https://aistudio.google.com). Solo la usa el cuaderno 05, para los jueces.
+
+Los cuadernos se ejecutan en orden, del 01 al 05, con el kernel del .venv. El 01 crea data/processed/chunks.csv y el 02 crea chroma_db/, que necesitan los siguientes. El 04 tarda unos 11 minutos y el 05 unos 10, por las pausas. Se entregan ya ejecutados, con sus salidas, para poder leerlos sin lanzarlos.
+
+La app se arranca así y se abre sola en el navegador:
+
+```
+streamlit run app.py
+```
+
+Funciona nada más clonar el repositorio, sin ejecutar antes los cuadernos, porque si no encuentra chroma_db usa la copia de chroma_db_nube. Solo necesita la clave de Groq.
+
+Esto es lo que hay en el repositorio:
+
+```
+tfm-p2-RAG/
+├── data/
+│   ├── raw/                  # los 7 documentos originales
+│   └── processed/            # chunks.csv (no se sube; lo crea el cuaderno 01)
+├── chroma_db/                # base vectorial (no se sube; la crea el cuaderno 02)
+├── chroma_db_nube/           # copia de la base para la app desplegada
+├── models/                   # vacía (los modelos se descargan de Hugging Face)
+├── notebooks/
+│   ├── 01_ingesta.ipynb
+│   ├── 02_embeddings_chroma.ipynb
+│   ├── 03_asistente_basico.ipynb
+│   ├── 04_reranking_evaluacion.ipynb
+│   └── 05_comparacion_modelos.ipynb
+├── outputs/                  # gráficos de los cuadernos 04 y 05
+├── app.py                    # la app de chat
+├── estilo.css                # diseño de la app
+├── .streamlit/config.toml    # colores y tipografía de la app
+├── .env.example              # plantilla para las claves
+├── requirements.txt
+└── README.md
+```
+
+## Principales complicaciones
+
+La primera complicación fue arrancar. Un RAG tiene muchas piezas y desde las clases había pasado tiempo, así que antes de escribir código necesité ordenar el proceso completo, desde los documentos hasta la respuesta. Para eso, y para elegir y poner en marcha los embeddings, me ayudó Grok, el asistente de IA de xAI.
+
+Lo que más me costó fueron los embeddings: encontrar un modelo que sirviera y, sobre todo, entender cómo funcionan de verdad.
 
 El primero que valoré, paraphrase-multilingual-MiniLM-L12-v2, solo lee 128 tokens, y habría cortado mis trozos de 800 caracteres sin avisar. Acabé en multilingual-e5-small, que lee hasta 512, es gratuito y pequeño, y entiende español. Tiene una manía: hay que escribir query: delante de las preguntas y passage: delante de los documentos. Antes de seguir comprobé que mi trozo más largo ocupa 360 tokens, así que no se corta ninguno.
 
 Lo que me sorprendió vino después. Una vez que tienes el modelo, usarlo es muy fácil: con unas pocas líneas cada trozo queda convertido en un vector de 384 números y Chroma se encarga de encontrar los parecidos. Las herramientas de IA me ayudaron mucho a entender qué estaba pasando ahí dentro.
 
-## Lo que fui probando
+Por el camino hubo además unos cuantos tropiezos. Al leer el XML del BOE me salía un solo trozo, porque la búsqueda de la etiqueta texto se metía también en los niveles de dentro, donde están las referencias a otras normas; se arregló pidiéndole que buscara solo en el primer nivel. En la evaluación, Groq empezó a devolver el error 429: el plan gratuito permite 8.000 tokens por minuto y las llamadas seguidas lo superaban, así que puse una pausa de 15 segundos después de cada llamada, y por eso el cuaderno 04 tarda unos 11 minutos. Renombré la carpeta del proyecto y el entorno virtual dejó de funcionar, porque un .venv lleva su ruta escrita dentro y no se puede mover de sitio, así que hubo que crearlo de nuevo. El despliegue tampoco salió a la primera: la app daba un fallo con la clave de Groq y hubo que retocar cómo la lee. Y lo del juez de Google, que cuento más abajo, fue lo que más tiempo se llevó.
+
+## Evolución
 
 ### El asistente básico
 
@@ -147,13 +202,15 @@ Estuve valorando Jev, de TypeSafe, un modelo que no escribe texto: recibe una pr
 
 Al final califican dos jueces. El principal es Gemini 3.5 Flash-Lite, con el mismo criterio que en el cuaderno 04. El segundo es Gemini Decision 1, un modelo del mismo tipo que Jev que Google publicó el 11 de noviembre de 2026 y que sí tiene nivel gratuito. Coincidieron en las 20 respuestas.
 
-## La app
+## La aplicación
 
 Con el asistente funcionando en los cuadernos, quise llevarlo un paso más allá: una página web donde cualquiera pueda hacerle preguntas sin abrir un cuaderno. Está hecha con Streamlit, en app.py.
 
 Deja elegir el modelo. Debajo de cada respuesta enseña los fragmentos que se han usado y de qué documento sale cada uno. Y tiene un modo que lanza la misma pregunta a los dos modelos y pone las respuestas una al lado de la otra, con lo que ha tardado cada uno. Está pensada también para el móvil, donde las respuestas salen una debajo de otra.
 
 Elegí Streamlit frente a Gradio porque se despliega gratis desde el propio repositorio de GitHub y porque es la herramienta habitual para paneles de datos, así que me sirve para más cosas.
+
+Está desplegada en Streamlit Community Cloud desde la rama main, en [tfm-p2-rag.streamlit.app](https://tfm-p2-rag.streamlit.app/). Si lleva un rato sin visitas aparece dormida: hay que pulsar el botón que sale y esperar un par de minutos. La clave de Groq no está en el repositorio: va en los secrets del servicio. Como la base vectorial no se sube a GitHub, la app desplegada usa una copia guardada en chroma_db_nube.
 
 Después de la segunda tutoría le cambié el aspecto para que se pareciera más a un chatbot como ChatGPT o Claude. Ahora tiene una barra lateral con el botón de nueva conversación, el modelo y las preguntas ya hechas; al entrar recibe con una pantalla de bienvenida y tres preguntas de ejemplo en forma de tarjeta, y las preguntas salen en burbuja a la derecha y las respuestas a la izquierda. Mantuve los colores azul y ámbar del taller. En el móvil la barra lateral se esconde detrás de un botón para dejar sitio al chat.
 
@@ -183,85 +240,21 @@ Lo delicado era decidir cuándo dos preguntas son "casi iguales". Primero probé
 
 El archivo no se sube a GitHub (está en el .gitignore).
 
-Está desplegada en Streamlit Community Cloud desde la rama main, en [tfm-p2-rag.streamlit.app](https://tfm-p2-rag.streamlit.app/). Si lleva un rato sin visitas aparece dormida: hay que pulsar el botón que sale y esperar un par de minutos. La clave de Groq no está en el repositorio: va en los secrets del servicio. Como la base vectorial no se sube a GitHub, la app desplegada usa una copia guardada en chroma_db_nube.
-
-## Tropiezos por el camino
-
-Al leer el XML del BOE me salía un solo trozo. La búsqueda de la etiqueta texto se metía también en los niveles de dentro, donde están las referencias a otras normas. Se arregló pidiéndole que buscara solo en el primer nivel.
-
-En la evaluación, Groq empezó a devolver el error 429. El plan gratuito permite 8.000 tokens por minuto y las llamadas seguidas lo superaban. Puse una pausa de 15 segundos después de cada llamada, y por eso el cuaderno 04 tarda unos 11 minutos.
-
-Renombré la carpeta del proyecto y el entorno virtual dejó de funcionar. Un .venv lleva su ruta escrita dentro y no se puede mover de sitio, así que hubo que crearlo de nuevo.
-
-El despliegue tampoco salió a la primera: la app daba un fallo con la clave de Groq y hubo que retocar cómo la lee.
-
-Y lo del juez de Google, que ya he contado arriba, fue el que más tiempo se llevó.
-
-## Lo que no hace bien
+## Limitaciones
 
 La pregunta de Utrera no la acierta ninguna versión. Al trocear el CSV por caracteres, cada trozo mezcla varias estaciones y la que busco se diluye entre las demás.
-
-Diez preguntas son pocas. Las diferencias que salen son de una respuesta, y con eso no se puede afirmar que una versión sea mejor en general.
 
 El modelo no contesta exactamente igual cada vez, aunque la temperatura sea baja, y la lista de 20 candidatos de la búsqueda también cambia un poco de una ejecución a otra.
 
 Los jueces son modelos y se equivocan, como se vio en el cuaderno 04. Por eso los cuadernos enseñan todas las respuestas, para poder revisarlas a mano.
+
+Parte de estas limitaciones vienen de haber usado solo modelos gratuitos. gpt-oss-120b y qwen3.8-27b cumplen, pero hay modelos más potentes que darían mejores resultados, y esos son de pago. Para un trabajo de máster no procedía pagar por ellos, y Gemini 4 Hydrogen solo lo pude probar con las 20 peticiones al día que deja gratis. En un despliegue real para una empresa sí pondría un modelo más potente como base. No haría falta irse a uno de frontera: me plantearía uno ligero, rápido y barato, como el propio Gemini 4 Hydrogen o GPT Luna.
 
 La app desplegada es pública y gasta la cuota gratuita de mi clave de Groq, y se duerme cuando lleva horas sin visitas. Su base vectorial es una copia hecha a mano: si se vuelve a ejecutar el cuaderno 02, hay que rehacerla.
 
 El historial no dura en la app desplegada. Streamlit Community Cloud borra los archivos que escribe la app cada vez que se reinicia o se duerme, así que historial.json se pierde y vuelve a empezar vacío. En local sí se conserva. Además, el historial es uno solo para todos los que usan la app: cualquiera ve en la barra lateral las preguntas que han hecho los demás. En un uso real, el historial iría a una base de datos, que no se borra al reiniciar y permitiría separarlo por usuario.
 
 La detección de preguntas fuera de tema depende de lo que decida el modelo. En las quince pruebas acertó siempre, pero una pregunta en el límite, como el precio de la gasolina, la puede clasificar de una forma o de otra.
-
-## Cómo ejecutarlo
-
-Está probado con Python 3.14.
-
-```
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-Hacen falta dos claves gratuitas. Se copia el archivo .env.example con el nombre .env y se pegan detrás del signo igual. El archivo .env no se sube a GitHub.
-
-- GROQ_API_KEY, de [console.groq.com](https://console.groq.com). La usan los cuadernos 03, 04 y 05 y la app.
-- GEMINI_API_KEY, de [aistudio.google.com](https://aistudio.google.com). Solo la usa el cuaderno 05, para los jueces.
-
-Los cuadernos se ejecutan en orden, del 01 al 05, con el kernel del .venv. El 01 crea data/processed/chunks.csv y el 02 crea chroma_db/, que necesitan los siguientes. El 04 tarda unos 11 minutos y el 05 unos 10, por las pausas. Se entregan ya ejecutados, con sus salidas, para poder leerlos sin lanzarlos.
-
-La app se arranca así y se abre sola en el navegador:
-
-```
-streamlit run app.py
-```
-
-Funciona nada más clonar el repositorio, sin ejecutar antes los cuadernos, porque si no encuentra chroma_db usa la copia de chroma_db_nube. Solo necesita la clave de Groq.
-
-Esto es lo que hay en el repositorio:
-
-```
-tfm-p2-RAG/
-├── data/
-│   ├── raw/                  # los 7 documentos originales
-│   └── processed/            # chunks.csv (no se sube; lo crea el cuaderno 01)
-├── chroma_db/                # base vectorial (no se sube; la crea el cuaderno 02)
-├── chroma_db_nube/           # copia de la base para la app desplegada
-├── models/                   # vacía (los modelos se descargan de Hugging Face)
-├── notebooks/
-│   ├── 01_ingesta.ipynb
-│   ├── 02_embeddings_chroma.ipynb
-│   ├── 03_asistente_basico.ipynb
-│   ├── 04_reranking_evaluacion.ipynb
-│   └── 05_comparacion_modelos.ipynb
-├── outputs/                  # gráficos de los cuadernos 04 y 05
-├── app.py                    # la app de chat
-├── estilo.css                # diseño de la app
-├── .streamlit/config.toml    # colores y tipografía de la app
-├── .env.example              # plantilla para las claves
-├── requirements.txt
-└── README.md
-```
 
 ## Cómo he usado la IA
 
@@ -271,7 +264,7 @@ Hasta que no tenía algo claro y bien explicado, no lo daba por bueno. Esas expl
 
 También me ayudó a buscar qué modelos gratuitos podía usar. Y me ha gustado poder llevar el proyecto un paso más allá gracias a ella, con la pequeña página web para hacer preguntas y comparar los modelos.
 
-## Si siguiera con ello
+## Puntos de mejora y evolución
 
 Si empezara de cero lo haría parecido. Lo que cambiaría está en la búsqueda, que es donde se pierden las respuestas: trocear el CSV con una estación por trozo en lugar de por caracteres, quitar el duplicado del Real Decreto 920/2017 y preparar más preguntas de evaluación, para que las diferencias sean de fiar.
 
